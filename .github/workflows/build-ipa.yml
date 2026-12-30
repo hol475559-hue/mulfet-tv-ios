@@ -1,0 +1,79 @@
+# Builds an UNSIGNED .ipa on GitHub's free macOS runner. Download it from the workflow run's
+# Artifacts section, then sign it on your Windows machine with AltStore, Sideloadly, or iMazing.
+#
+# Setup (one-time):
+#   1. Push this whole folder to a new GitHub repo (public or private, free tier works).
+#   2. Go to the repo's Actions tab → enable workflows.
+#   3. Run "Build iOS IPA (unsigned)" from the Actions tab (workflow_dispatch) or on every push.
+#   4. When it finishes, open the run → Artifacts → download "mulfet-tv-unsigned.ipa".
+#
+# Free tier gives you 2000 macOS minutes/month. Each build takes about 4-6 minutes.
+
+name: Build iOS IPA (unsigned)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_15.4.app
+
+      - name: Show Swift / Xcode versions
+        run: |
+          swift --version
+          xcodebuild -version
+
+      # SwiftPM alone cannot bundle an iOS .app; we drive xcodebuild through a tiny generated
+      # Xcode project that wraps the SwiftPM sources.
+      - name: Build unsigned .app
+        run: |
+          set -e
+          mkdir -p build
+          APP_NAME="MulfetTV"
+          BUNDLE_ID="tech.mulfet.tv"
+
+          # Collect every Swift source from the SwiftPM target.
+          SOURCES=$(find Sources/${APP_NAME} -name "*.swift" -print)
+
+          # Compile to arm64 iOS binary.
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          DEPLOY="-target arm64-apple-ios15.0"
+
+          mkdir -p build/Payload/${APP_NAME}.app
+          APP=build/Payload/${APP_NAME}.app
+
+          swiftc $DEPLOY -sdk "$SDK" \
+            -emit-executable \
+            -o "$APP/${APP_NAME}" \
+            $SOURCES \
+            -framework UIKit -framework WebKit -framework AVKit -framework AVFoundation
+
+          # Info.plist (processed to replace the executable name).
+          cp Sources/${APP_NAME}/Resources/Info.plist "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string ${APP_NAME}" "$APP/Info.plist" || \
+            /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable ${APP_NAME}" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleName string ${APP_NAME}" "$APP/Info.plist" || true
+
+          # Copy any other resources.
+          find Sources/${APP_NAME}/Resources -type f ! -name "Info.plist" -exec cp {} "$APP/" \; 2>/dev/null || true
+
+      - name: Package .ipa
+        run: |
+          cd build
+          zip -r ../mulfet-tv-unsigned.ipa Payload
+          cd ..
+          ls -la mulfet-tv-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mulfet-tv-unsigned.ipa
+          path: mulfet-tv-unsigned.ipa
+          retention-days: 30

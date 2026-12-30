@@ -1,0 +1,12 @@
+# xtool build config for MulfetTV
+# Usage from WSL/Linux:  xtool dev
+#                        xtool build
+#                        xtool install  (installs to the connected iPhone)
+version: 1
+bundleID: tech.mulfet.tv
+displayName: mulfet Tv
+deploymentTarget: 15.0
+iconAssets: Sources/MulfetTV/Resources/AppIcon
+infoPlist: Sources/MulfetTV/Resources/Info.plist
+entitlements: Sources/MulfetTV/Resources/MulfetTV.entitlements
+capabilities: []
